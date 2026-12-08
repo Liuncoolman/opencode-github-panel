@@ -2,36 +2,18 @@
 
 A Git and GitHub side panel for OpenCode Desktop, in the spirit of GitLens.
 
-> **This fork** adds an **AI Generate Commit Message** button: a brain icon in the branch bar, next to pull, push and
-> fetch. It writes a Conventional Commits message from the working tree — Chinese by default — and fills the commit box.
-> Generation runs in the plugin's server part through `experimental.generate.text`: no session is created and no history
-> is touched.
->
-> ```jsonc
-> {
->   "plugins": [
->     {
->       "package": "github:you/opencode-github-panel",
->       "options": {
->         "commitMessage": {
->           // "provider/model"; unset uses the model selected in the session's composer.
->           "model": "opencode-go/deepseek-v4.1-flash",
->           // "zh" (default), "en", or "auto" (follows the recent subjects).
->           "language": "zh"
->         }
->       }
->     }
->   ]
-> }
-> ```
+> **Fork.** [Liuncoolman/opencode-github-panel](https://github.com/Liuncoolman/opencode-github-panel) adds AI-written
+> commit messages on top of [neriousy/opencode-github-panel](https://github.com/neriousy/opencode-github-panel). See
+> [AI commit messages](#ai-commit-messages) and [Install](#install).
 
 The panel has a top bar for the repository (name, the four tabs, an inbox bell with the unread count, and a menu with
 fetch, workflow runs and open on GitHub). Branch details appear only on the two local tabs.
 
-- **Branch bar** (Changes and History): the branch picker, pull ↓ and push ↑ (or publish) with counts, fetch, and a menu
-  with new branch, create pull request, force push, stash and pop. Under it, a merge, rebase, `git am`, cherry-pick or
-  revert in progress shows Continue and Abort (Abort asks first). A strip shows the current branch's pull request,
-  checks, review state and the next step (Push, Ready for review, Merge), or "No pull request · N ahead" with Create PR.
+- **Branch bar** (Changes and History): the branch picker, pull ↓ and push ↑ (or publish) with counts, **AI Generate
+  Commit Message** (brain icon), fetch, and a menu with new branch, create pull request, force push, stash and pop. Under
+  it, a merge, rebase, `git am`, cherry-pick or revert in progress shows Continue and Abort (Abort asks first). A strip
+  shows the current branch's pull request, checks, review state and the next step (Push, Ready for review, Merge), or
+  "No pull request · N ahead" with Create PR.
 - **Branch picker**: searchable, with current, recent, branches with an open pull request, local and remote branches,
   each with ahead/behind, its pull request and last commit; checkout, merge into current, rebase onto, push, delete and
   more. A branch checked out in another worktree shows that worktree's folder, and opens a session there instead of
@@ -113,6 +95,40 @@ Palette commands (all under "Git"): toggle the panel (⌘⇧G or `/git`), fetch,
 branches, create or open the pull request for the current branch, new issue, open an issue or PR by number or URL,
 and open the repository on GitHub.
 
+## AI commit messages
+
+The branch bar's brain button, next to pull, push and fetch, writes a commit message from the working tree and fills the
+message box in **Changes**. It stays editable, and nothing is committed for you.
+
+- **What it reads**: the staged diff, or the working tree's when nothing is staged, plus untracked file names, capped at
+  12 000 characters, and the last five commit subjects.
+- **Format**: Conventional Commits, subject at most 72 characters, no emoji, no AI signature. Chinese by default, with
+  `type` and `scope` kept in English (`feat(panel): 新增 AI 生成提交信息按钮`).
+- **How it runs**: the server part calls `experimental.generate.text`, which is stateless: no session, no history, no
+  tools. Remote servers work the same way.
+- **Model**: `options.commitMessage.model` as `provider/model`; unset uses the model selected in the session's composer.
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "/path/to/opencode-github-panel",
+      "options": {
+        "commitMessage": {
+          "model": "opencode-go/deepseek-v4.1-flash",
+          "language": "zh"
+        }
+      }
+    }
+  ]
+}
+```
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `commitMessage.model` | `provider/model`, such as `opencode-go/deepseek-v4.1-flash` | the composer's model |
+| `commitMessage.language` | `zh`, `en`, or `auto` (follows the recent subjects) | `zh` |
+
 ## How it works
 
 The plugin has three parts that share one backend (`src/backend.ts`, `src/github.ts`). It runs `git`, and talks to
@@ -121,7 +137,8 @@ there is none; a `gh` process per request costs a process start and a new TLS ha
 Windows:
 
 - **Server part** (`src/index.ts`, `.` export): serves the backend over RPC (`src/rpc.ts`) from the OpenCode server, next
-  to the repository. This is what makes remote servers work.
+  to the repository. This is what makes remote servers work. It also writes commit messages (`src/compose.ts`) through
+  `experimental.generate.text`, and keeps the agent's GitHub tools.
 - **GUI** (`dist/gui-experimental.cjs`): the panel, tabs, timeline mentions and hover cards. It calls the backend on the
   **routed session's server** (`src/transport.ts`), with the session's directory as the RPC location.
 - **Main process** (`src/main.ts`): the same backend over an Ipc. Only a fallback, used when the session's server runs on
@@ -160,34 +177,57 @@ Commands outside a session, such as the inbox on Home, use the desktop machine's
 Requirements: OpenCode Desktop 2.2 or later, `git`, and the GitHub CLI signed in (`gh auth login`) on the machine that
 runs the OpenCode server.
 
-Add the plugin to `~/.config/opencode/opencode.jsonc` (on Windows `%USERPROFILE%\.config\opencode\opencode.jsonc`):
+### From a local clone (recommended for this fork)
+
+```bash
+git clone https://github.com/Liuncoolman/opencode-github-panel
+cd opencode-github-panel
+npm install          # or: bun install
+npm run build        # dist/gui-experimental.cjs, the file the app loads
+```
+
+Point `~/.config/opencode/opencode.jsonc` (on Windows `%USERPROFILE%\.config\opencode\opencode.jsonc`) at the folder:
 
 ```jsonc
 {
-  "plugins": ["opencode-github-panel"]
+  "plugins": ["C:/path/to/opencode-github-panel"]
+}
+```
+
+With options:
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "C:/path/to/opencode-github-panel",
+      "options": {
+        "commitMessage": { "model": "opencode-go/deepseek-v4.1-flash", "language": "zh" }
+      }
+    }
+  ]
 }
 ```
 
 Restart OpenCode, then open the panel from the side panel's **+** menu (**Git & GitHub**), ⌘⇧G, `/git`, or the branch
 chip in the session header.
 
-### From source
+### From GitHub
 
 ```bash
-git clone https://github.com/neriousy/opencode-github-panel
-cd opencode-github-panel
-bun install
-bun run build      # dist/gui-experimental.cjs
-bun run dev        # rebuild on change; the app reloads the plugin
+opencode plugin add github:Liuncoolman/opencode-github-panel
 ```
 
-and list the folder instead of the package name: `"plugins": ["/path/to/opencode-github-panel"]`.
+> **Blocked on OpenCode 2.4.5.** Its plugin installer passes npm flags to the wrong binary while preparing a git
+> dependency, so the install fails with `Unrecognized flag: --include … in command opencode`. `git+https://…` fails the
+> same way. Use the local clone above until the installer is fixed.
 
 ## Development
 
 ```bash
-bun run typecheck
-bun test                        # parsers, the graph layout, branch clean-up and agent action plans
+npm run dev                     # vite build --watch; every rebuild reloads the plugin
+npm run typecheck
+npx bun test                    # or: bun test
 bun scripts/smoke.ts <repo>     # runs the main-process code against a repository, outside Electron
 ```
 
