@@ -593,6 +593,20 @@ export const methods = {
     }),
     output: Output,
   },
+  /** What a commit message is written from: the staged diff when there is one, else the working tree's, and recent subjects. */
+  commitContext: {
+    input: Schema.Struct({ cwd: Schema.String, maxChars: Schema.Number }),
+    output: Schema.Struct({ diff: Schema.String, truncated: Schema.Boolean, subjects: Schema.Array(Schema.String) }),
+  },
+  /** Writes a commit message with a model, on the server: the desktop app's main process cannot reach one. */
+  commitMessage: {
+    input: Schema.Struct({
+      cwd: Schema.String,
+      maxChars: Schema.Number,
+      model: Schema.optional(Schema.Struct({ providerID: Schema.String, id: Schema.String, variant: Schema.optional(Schema.String) })),
+    }),
+    output: Schema.Struct({ text: Schema.String }),
+  },
   prDefaults: {
     input: Schema.Struct({ cwd: Schema.String, base: Schema.String }),
     /** `template` is the repository's pull request template, when it has one. */

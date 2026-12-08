@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin"
 import { createAgent } from "./agent"
 import { createBackend } from "./backend"
+import { createCompose } from "./compose"
 import { createReview } from "./review"
 import { GitRpc } from "./rpc"
 import { serverMethods } from "./schemas"
@@ -23,7 +24,8 @@ export default Plugin.define({
     })
     const agent = createAgent({ ctx, backend: parts.backend, kit: parts.kit, emit })
     const review = createReview({ ctx, backend: parts.backend, kit: parts.kit, emit })
-    const served = { ...parts.backend, ...agent.methods, ...review.methods }
+    const compose = createCompose({ ctx, backend: parts.backend })
+    const served = { ...parts.backend, ...agent.methods, ...review.methods, ...compose.methods }
     const handlers = Object.fromEntries(
       (Object.keys(serverMethods) as (keyof typeof serverMethods)[]).map((name) => [
         name,

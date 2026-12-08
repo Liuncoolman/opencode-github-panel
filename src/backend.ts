@@ -460,10 +460,12 @@ export function createBackend(deps: BackendDeps): { backend: Backend; kit: Backe
 
   // Only the server part keeps agent actions; the main process answers that there are none.
   const serverOnly = () => Promise.reject(new Error("Agent actions need the plugin's server part on the session's server."))
-
+  // Only the server part reaches a model: the main process has no provider to generate with.
+  const generateOnly = () => Promise.reject(new Error("Writing a commit message needs the plugin's server part on the session's server."))
   const backend: Backend = {
     agentActions: () => ({ auto: false, actions: [] }),
     agentRecent: () => [],
+    commitMessage: generateOnly,
     agentDecide: serverOnly,
     agentEdit: serverOnly,
     agentUndo: serverOnly,
@@ -682,6 +684,27 @@ export function createBackend(deps: BackendDeps): { backend: Backend; kit: Backe
         ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", ...(staged ? ["--cached"] : []), "--", pathspec(path)],
         caller.signal,
       )
+    },
+    /** The staged diff when there is one, else the working tree's plus the untracked names, and the last subjects. */
+    commitContext: async ({ cwd, maxChars }, caller) => {
+      const limit = Math.max(2_000, Math.min(60_000, Math.floor(maxChars) || 12_000))
+      const staged = await git(cwd, ["-c", "core.quotePath=false", "diff", "--cached", "--no-color", "--no-ext-diff", "-M"], caller.signal).catch(
+        () => "",
+      )
+      let diff = staged
+      if (!diff.trim()) {
+        const [working, others] = await Promise.all([
+          git(cwd, ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-M"], caller.signal).catch(() => ""),
+          probe(cwd, ["ls-files", "--others", "--exclude-standard"], caller.signal),
+        ])
+        const untracked = others.split("\n").filter(Boolean)
+        const listed = untracked.slice(0, 20).map((file) => `untracked: ${file}`)
+        if (untracked.length > listed.length) listed.push(`… ${untracked.length - listed.length} more untracked files`)
+        diff = [working.trim(), listed.join("\n")].filter(Boolean).join("\n")
+      }
+      const subjects = (await probe(cwd, ["log", "-5", "--no-show-signature", "--format=%s", "--"], caller.signal)).split("\n").filter(Boolean)
+      const truncated = diff.length > limit
+      return { diff: truncated ? `${diff.slice(0, limit)}\n… diff truncated` : diff, truncated, subjects }
     },
     prDefaults: async ({ cwd, base }) => {
       const remoteName = (await remote(cwd))?.name ?? "origin"

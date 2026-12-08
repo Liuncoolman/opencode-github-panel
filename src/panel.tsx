@@ -48,6 +48,12 @@ export interface State {
   /** The inbox or the workflow runs, shown instead of the selected tab. */
   readonly page: Accessor<Page | undefined>
   readonly run: (id: string, work: () => Promise<unknown>) => Promise<void>
+  /** The commit message box's text, shared with the branch bar's AI button. */
+  readonly message: Accessor<string>
+  readonly setMessage: (value: string) => void
+  readonly generating: Accessor<boolean>
+  /** Writes a commit message with a model and puts it in the box. */
+  readonly generate: () => Promise<void>
   readonly refresh: () => void
   readonly refreshPulls: (force?: boolean) => void
   readonly setView: (view: View) => void
@@ -114,6 +120,27 @@ export function GitPanel(props: { session: MountedSession; actions: Actions }) {
       refresh()
     }
   }
+
+  // The message box belongs to the panel, not the Changes tab: the branch bar's button writes into it.
+  const [message, setMessage] = createSignal("")
+  const [generating, setGenerating] = createSignal(false)
+  const generate = () =>
+    run("message", async () => {
+      setGenerating(true)
+      try {
+        const model = ctx.screen.current()?.composer.model()
+        const result = await props.actions.attempt(() =>
+          props.actions.git.commitMessage({
+            cwd: cwd(),
+            maxChars: 12_000,
+            ...(model ? { model: { providerID: model.providerID, id: model.modelID, ...(model.variant ? { variant: model.variant } : {}) } } : {}),
+          }),
+        )
+        if (result?.text) setMessage(result.text)
+      } finally {
+        setGenerating(false)
+      }
+    })
 
   // Views of earlier versions, still in stored preferences, open as the page that replaced them.
   const stored = ctx.stores.prefs.value.view
@@ -182,6 +209,10 @@ export function GitPanel(props: { session: MountedSession; actions: Actions }) {
               view,
               page: shown,
               run,
+              message,
+              setMessage,
+              generating,
+              generate,
               refresh,
               refreshPulls,
               setView,
@@ -503,6 +534,17 @@ function BranchBar(props: { state: State }) {
             </ui.Button>
           </ui.Tooltip>
         </Show>
+        <ui.Tooltip value={s.generating() ? t("changes.generating") : t("changes.generate")}>
+          <ui.IconButton
+            icon="brain"
+            label={t("changes.generate")}
+            variant="ghost"
+            size="small"
+            busy={s.generating()}
+            disabled={!!s.busy() || s.overview().files.length === 0}
+            onClick={() => void s.generate()}
+          />
+        </ui.Tooltip>
         <ui.Tooltip value={t("action.fetch")}>
           <ui.IconButton
             icon="outline-rotate-clockwise"
@@ -813,7 +855,8 @@ function ChangesView(props: { state: State }) {
   const ctx = s.ctx
   const ui = ctx.ui
   const t = ctx.t
-  const [message, setMessage] = createSignal("")
+  const message = s.message
+  const setMessage = s.setMessage
   const [expanded, setExpanded] = createSignal<string>()
   // Keeps the entries of unchanged files, so rows (and an open diff) stay mounted when another file changes.
   const files = createMemo<readonly FileChange[]>((previous) => {
@@ -892,7 +935,7 @@ function ChangesView(props: { state: State }) {
         <div class="ghp-commit-box">
           <textarea
             class="ghp-textarea"
-            rows={3}
+            rows={2}
             aria-label={t("changes.message")}
             placeholder={t("changes.placeholder")}
             value={message()}

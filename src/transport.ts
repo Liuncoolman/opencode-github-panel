@@ -60,6 +60,7 @@ const reads = new Set<string>([
   "jobLog",
   "inbox",
   "diff",
+  "commitContext",
   "prDefaults",
   "merged",
   "mergedBranches",

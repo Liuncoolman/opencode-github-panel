@@ -2,6 +2,29 @@
 
 A Git and GitHub side panel for OpenCode Desktop, in the spirit of GitLens.
 
+> **This fork** adds an **AI Generate Commit Message** button: a brain icon in the branch bar, next to pull, push and
+> fetch. It writes a Conventional Commits message from the working tree — Chinese by default — and fills the commit box.
+> Generation runs in the plugin's server part through `experimental.generate.text`: no session is created and no history
+> is touched.
+>
+> ```jsonc
+> {
+>   "plugins": [
+>     {
+>       "package": "github:you/opencode-github-panel",
+>       "options": {
+>         "commitMessage": {
+>           // "provider/model"; unset uses the model selected in the session's composer.
+>           "model": "opencode-go/deepseek-v4.1-flash",
+>           // "zh" (default), "en", or "auto" (follows the recent subjects).
+>           "language": "zh"
+>         }
+>       }
+>     }
+>   ]
+> }
+> ```
+
 The panel has a top bar for the repository (name, the four tabs, an inbox bell with the unread count, and a menu with
 fetch, workflow runs and open on GitHub). Branch details appear only on the two local tabs.
 
